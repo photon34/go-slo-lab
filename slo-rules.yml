@@ -1,0 +1,35 @@
+groups:
+  - name: go-slo-lab.slo
+    rules:
+      - record: job:slo_requests:rate5m
+        expr: sum(rate(app_http_requests_total{path!="/health"}[5m]))
+
+      - record: job:slo_availability_good_requests:rate5m
+        expr: sum(rate(app_http_requests_total{path!="/health",status!~"5.."}[5m]))
+
+      - record: job:slo_availability:ratio5m
+        expr: job:slo_availability_good_requests:rate5m / job:slo_requests:rate5m
+
+      - record: job:slo_latency_good_requests:rate5m
+        expr: sum(rate(app_http_requests_duration_seconds_bucket{path!="/health",le="0.3"}[5m]))
+
+      - record: job:slo_latency:ratio5m
+        expr: job:slo_latency_good_requests:rate5m / job:slo_requests:rate5m
+
+      - alert: AvailabilityErrorBudgetBurningFast
+        expr: (1 - job:slo_availability:ratio5m) > (4 * (1 - 0.95))
+        for: 2m
+        labels:
+          severity: page
+        annotations:
+          summary: Availability error budget is burning quickly
+          description: The 5xx rate is more than 4x the allowed error budget for the 95% availability SLO.
+
+      - alert: LatencyErrorBudgetBurningFast
+        expr: (1 - job:slo_latency:ratio5m) > (2 * (1 - 0.90))
+        for: 2m
+        labels:
+          severity: ticket
+        annotations:
+          summary: Latency error budget is burning quickly
+          description: The slow-request rate is more than 2x the allowed error budget for the 90% latency SLO.
